@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getModelAliases, setModelAlias, getProviderConnections } from "@/models";
-import { AI_MODELS, PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
+import {
+  getAIModels,
+  getProviderModels,
+  PROVIDER_ID_TO_ALIAS,
+} from "@/shared/constants/models";
 import { updateModelAliasSchema } from "@/shared/validation/schemas";
 import { isValidationFailure, validateBody } from "@/shared/validation/helpers";
 import { hasEligibleConnectionForModel } from "@/domain/connectionModelRules";
@@ -122,17 +126,24 @@ export async function handleGetModels(request: Request, dependencies: GetModelsD
           return collected;
         };
 
-        activeProviders = new Set(
-          AI_MODELS.flatMap((model: any) => {
-            const providerKeys = [model.provider, PROVIDER_ID_TO_ALIAS[model.provider]];
-            return hasEligibleConnectionForModel(
-              getConnectionsForProvider(...providerKeys),
-              model.model
-            )
-              ? providerKeys.filter(Boolean)
-              : [];
+        const eligibleProviders = new Set<string>();
+        const connectedProviders = new Set(
+          active.map((connection) => {
+            const provider = String((connection as Record<string, unknown>).provider);
+            return PROVIDER_ID_TO_ALIAS[provider] || provider;
           })
         );
+        for (const provider of connectedProviders) {
+          const providerConnections = getConnectionsForProvider(provider);
+          if (
+            getProviderModels(provider).some((model) =>
+              hasEligibleConnectionForModel(providerConnections, model.id)
+            )
+          ) {
+            eligibleProviders.add(provider);
+          }
+        }
+        activeProviders = eligibleProviders;
       } catch {
         // If DB unavailable, show all models
       }
@@ -151,7 +162,17 @@ export async function handleGetModels(request: Request, dependencies: GetModelsD
     // Filter before capability resolution so unavailable/paid rows cannot trigger
     // needless capability work. One request-local snapshot supplies all persisted
     // capability and custom-vision rows to the remaining resolutions.
-    const candidates = AI_MODELS.filter((model: any) => {
+    const modelCatalog =
+      activeProviders === null
+        ? getAIModels()
+        : [...activeProviders].flatMap((provider) =>
+            getProviderModels(provider).map((model) => ({
+              provider,
+              model: model.id,
+              name: model.name,
+            }))
+          );
+    const candidates = modelCatalog.filter((model) => {
       if (!showAll && activeProviders && !activeProviders.has(model.provider)) return false;
       return (
         !hidePaid ||

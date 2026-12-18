@@ -37,7 +37,43 @@ export function isValidModel(aliasOrId: string, modelId: string) {
   return models.some((m) => m.id === modelId);
 }
 
-// Legacy AI_MODELS for backward compatibility
-export const AI_MODELS = Object.entries(MODELS).flatMap(([alias, models]) =>
-  models.map((m) => ({ provider: alias, model: m.id, name: m.name }))
-);
+type LegacyAIModel = { provider: string; model: string; name: string };
+
+let legacyAIModels: LegacyAIModel[] | null = null;
+
+export function getAIModels(): LegacyAIModel[] {
+  if (!legacyAIModels) {
+    legacyAIModels = Object.entries(MODELS).flatMap(([alias, models]) =>
+      models.map((model) => ({ provider: alias, model: model.id, name: model.name }))
+    );
+  }
+  return legacyAIModels;
+}
+
+// Keep the legacy array API without building the full catalog during module import.
+export const AI_MODELS: LegacyAIModel[] = new Proxy([] as LegacyAIModel[], {
+  get(_target, property) {
+    const models = getAIModels();
+    const value = Reflect.get(models, property, models);
+    return typeof value === "function" ? value.bind(models) : value;
+  },
+  has(_target, property) {
+    return property in getAIModels();
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getAIModels());
+  },
+  getOwnPropertyDescriptor(target, property) {
+    if (property === "length") {
+      return { ...Reflect.getOwnPropertyDescriptor(target, property), value: getAIModels().length };
+    }
+    const descriptor = Reflect.getOwnPropertyDescriptor(getAIModels(), property);
+    return descriptor ? { ...descriptor, configurable: true } : undefined;
+  },
+  set(_target, property, value) {
+    return Reflect.set(getAIModels(), property, value);
+  },
+  deleteProperty(_target, property) {
+    return Reflect.deleteProperty(getAIModels(), property);
+  },
+});
