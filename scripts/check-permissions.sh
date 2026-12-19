@@ -30,4 +30,9 @@ if [ -d "$DATA_PATH" ] && [ ! -w "$DATA_PATH" ]; then
   fi
 fi
 
+if [ -f /app/supabase-sync.mjs ] && [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SECRET_KEY" ]; then
+  node /app/supabase-sync.mjs restore || true
+  node /app/supabase-sync.mjs daemon &
+fi
+
 exec "$@"

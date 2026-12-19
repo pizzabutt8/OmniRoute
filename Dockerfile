@@ -388,6 +388,7 @@ USER node
 
 # Warns if the mounted data volume has wrong ownership
 COPY --chmod=755 scripts/check-permissions.sh /app/check-permissions.sh
+COPY --chmod=644 scripts/supabase-sync.mjs /app/supabase-sync.mjs
 ENTRYPOINT ["/app/check-permissions.sh"]
 
 # The first boot runs every database migration before the app answers: measured
